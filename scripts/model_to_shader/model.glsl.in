@@ -1,0 +1,58 @@
+// Model-space distance/material sampler. Requires TEXTURE_3 and TEXTURE_4.
+// Strict GLSL ES 1.00 / 300 es / 330 compatible (explicit float literals, no LOD bias).
+const vec3 @UPREFIX@_GRID=@GRID@;
+const vec3 @UPREFIX@_ORIGIN=@ORIGIN@;
+const float @UPREFIX@_PITCH=@PITCH@;
+const vec2 @UPREFIX@_ATLAS=@ATLAS@;
+const vec2 @UPREFIX@_TILE=@TILE@;
+const float @UPREFIX@_COLUMNS=@COLUMNS@;
+const float @UPREFIX@_RANGE=@RANGE@;
+vec2 @PREFIX@Atlas(vec3 cell){
+    cell=clamp(cell,vec3(0.0),@UPREFIX@_GRID-1.0);
+    return (vec2(mod(cell.z,@UPREFIX@_COLUMNS),floor(cell.z/@UPREFIX@_COLUMNS))*@UPREFIX@_TILE+cell.xy+vec2(1.5))/@UPREFIX@_ATLAS;
+}
+vec4 @PREFIX@Sample(sampler2D image,vec3 p){
+    vec3 cell=clamp((p-@UPREFIX@_ORIGIN)/@UPREFIX@_PITCH,vec3(0.0),@UPREFIX@_GRID-1.0);
+    float z=floor(cell.z);
+    return mix(texture2D(image,@PREFIX@Atlas(vec3(cell.xy,z))),
+               texture2D(image,@PREFIX@Atlas(vec3(cell.xy,min(z+1.0,@UPREFIX@_GRID.z-1.0)))),cell.z-z);
+}
+@DISTANCE_FN@
+vec3 @PREFIX@NormalCell(vec3 cell){
+    vec2 oct=texture2D(TEXTURE_3,@PREFIX@Atlas(cell)).ba*2.0-1.0;
+    vec3 n=vec3(oct,1.0-abs(oct.x)-abs(oct.y));
+    if(n.z<0.0)n.xy=(1.0-abs(n.yx))*mix(vec2(-1.0),vec2(1.0),step(vec2(0.0),n.xy));
+    return normalize(n);
+}
+vec3 @PREFIX@Normal(vec3 p){
+    vec3 cell=clamp((p-@UPREFIX@_ORIGIN)/@UPREFIX@_PITCH,vec3(0.0),@UPREFIX@_GRID-1.0),a=floor(cell),f=fract(cell);
+    vec3 n0=mix(mix(@PREFIX@NormalCell(a),@PREFIX@NormalCell(a+vec3(1.0,0.0,0.0)),f.x),
+                mix(@PREFIX@NormalCell(a+vec3(0.0,1.0,0.0)),@PREFIX@NormalCell(a+vec3(1.0,1.0,0.0)),f.x),f.y);
+    vec3 n1=mix(mix(@PREFIX@NormalCell(a+vec3(0.0,0.0,1.0)),@PREFIX@NormalCell(a+vec3(1.0,0.0,1.0)),f.x),
+                mix(@PREFIX@NormalCell(a+vec3(0.0,1.0,1.0)),@PREFIX@NormalCell(a+vec3(1.0,1.0,1.0)),f.x),f.y);
+    return normalize(mix(n0,n1,f.z));
+}
+vec3 @PREFIX@Spin(vec3 p,vec2 cs){return vec3(cs.x*p.x+cs.y*p.z,p.y,-cs.y*p.x+cs.x*p.z);}
+bool @PREFIX@Trace(vec3 ro,vec3 rd,float maximum,out float travel){
+    vec3 safe=vec3(abs(rd.x)<1e-7?(rd.x<0.0?-1e-7:1e-7):rd.x,
+                   abs(rd.y)<1e-7?(rd.y<0.0?-1e-7:1e-7):rd.y,
+                   abs(rd.z)<1e-7?(rd.z<0.0?-1e-7:1e-7):rd.z);
+    vec3 first=(@UPREFIX@_ORIGIN-ro)/safe,last=(@UPREFIX@_ORIGIN+(@UPREFIX@_GRID-1.0)*@UPREFIX@_PITCH-ro)/safe;
+    vec3 lo=min(first,last),hi=max(first,last);
+    travel=max(max(max(lo.x,lo.y),lo.z),0.0);
+    float end=min(min(min(hi.x,hi.y),hi.z),maximum);
+    if(travel>end)return false;
+    for(int i=0;i<@STEPS@;++i){
+        float d=@PREFIX@Distance(ro+rd*travel);
+        if(abs(d)<@UPREFIX@_PITCH*0.22)return true;
+        travel+=max(abs(d)*0.75,@UPREFIX@_PITCH*0.12);
+        if(travel>end)return false;
+    }
+    return false;
+}
+vec3 @PREFIX@Shade(vec3 albedo,vec3 normal,vec3 direction){
+    vec3 light=normalize(vec3(0.5,0.8,0.7));
+    float diffuse=max(dot(normal,light),0.0);
+    float specular=pow(max(dot(normal,normalize(light-direction)),0.0),32.0);
+    return albedo*(0.32+0.88*diffuse)+vec3(0.07)*specular;
+}

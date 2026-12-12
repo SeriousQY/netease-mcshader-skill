@@ -1,0 +1,4 @@
+interface:
+  display_name: "网易 MC Shader 工程（模型重建与离屏预览）"
+  short_description: "MC 全屏 Shader 离屏渲染/对比/GPU 计时，以及 GLB/FBX/OBJ/geo.json 模型转 ModSDK Shader"
+  default_prompt: "使用 $netease-mcshader-skill，对 Minecraft ModSDK shader 进行离屏渲染与基线对比，或将 3D 模型重建为严格兼容 GLSL ES 1.00 的 MC shader。"
